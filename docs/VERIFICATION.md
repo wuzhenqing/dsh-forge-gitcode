@@ -38,6 +38,12 @@ The Open action was clicked. The browser destination could not be captured becau
 - The Checks section reads **No checks**. This matches the documented limitation that the plugin does not read GitCode Actions pipeline results.
 - The review list and detail showed GitCode reviewers as awaiting review and correctly rendered the linked issue count.
 
+## Provider follow-up verification
+
+After the `0.1.1` UI verification, the provider was extended with GitCode Actions checks, pull-request commit history, commit comparison, and merge-base lookup. The enhanced `scripts/live-check.mjs` passed against `atomgit-cli/cli#660`: status returned one `CI` check with `checksRollup: success`; history returned 8 commits with the oldest first; comparison produced a unified patch; and merge-base lookup returned the expected commit.
+
+Pull-request labels were rechecked on `cann/asnumpy#370` and returned `cann-cla/yes` and `ci-pipeline-passed` with their colors. Label display in the review detail is supported. Labels in the Code Review home list, label filtering, and label add/remove actions require a shared UI and forge-contract extension beyond the provider-only plugin.
+
 ## Not covered
 
 - Write operations (merge, ready/draft, close/reopen, comments, and review submission) were not executed against public pull requests.

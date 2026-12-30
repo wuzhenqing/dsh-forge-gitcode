@@ -45,7 +45,7 @@ dsh plugin --profile <profile> add /absolute/path/to/dsh-forge-gitcode
 
 Open a GitCode pull request such as `https://gitcode.com/owner/repo/merge_requests/123`, or bind one from a Session with `gitcode pr view 123 -R owner/repo`, `gitcode pr create ...`, or `git push`. The plugin contributes the **Open on GitCode** link, the pull-request status card, diffs, file reads, descriptions, conversation comments, commit activity, review threads, unresolved-thread counts, and linked issues.
 
-The Code Review page lists GitCode pull requests under **Created by me** and **Review requested**. The provider also supports merge, ready/draft, close/reopen, conversation and inline comments, reviews, thread replies, and resolve/unresolve.
+The Code Review page lists GitCode pull requests under **Created by me** and **Review requested**. The provider also supports merge, ready/draft, close/reopen, conversation and inline comments, reviews, thread replies, and resolve/unresolve. Pull-request labels are read with their names and colors and displayed in the review detail header. GitCode Actions workflow runs for the current head commit populate the status card check list, and PR commit history and commit-to-commit comparison are available through the code history contract.
 
 ## Configuration
 
@@ -81,11 +81,17 @@ The `0.1.0` UI verification was performed against the installed npm package in D
 - GitCode implements request-changes as a conversation comment prefixed with `[REQUEST CHANGES]`, not as a native review event.
 - Review threads cover comments with a file path. General conversation comments appear in the activity section.
 - The Code Review home page provides **Created by me** and **Review requested**. GitCode has no reliable equivalent of the "involved" list.
-- Status cards do not read GitCode Actions pipeline results, so checks remain empty. Auto-merge, branch updates, check reruns, and review requests are not supported.
+- Status checks come from GitCode Actions workflow runs for the current head commit; individual job details are not fetched, and check reruns are not supported. Auto-merge, branch updates, and review requests are also not supported.
 - Merge and state controls are gated on a best-effort basis using GitCode's `mergeable_state` flags. GitCode does not expose one viewer permission for editing, closing, or reopening, so the host may still refuse an offered control.
 - Viewed marks stay local in DSH. The plugin does not keep cross-device viewed state.
 - The existing DSH client's platform glyphs and host settings pages only recognize GitHub and GitLab. GitCode uses the generic external-link glyph, and the in-app settings button cannot display GitCode hosts; configure hosts through `config.hosts`.
 - Plain web file links and non-numeric pull-request references are not auto-recognized. Use standard pull-request links or `gitcode pr` commands.
+
+### Label capabilities
+
+- Viewing labels in the pull-request detail is supported through `ChangeRequestDescription.labels`; names and colors come from GitCode.
+- Labels in the Code Review home list, label filtering, and label add/remove actions are not available in the current forge provider contract. The shared DSH UI exposes no slot or action for them, and the official GitHub provider has the same provider-level limitation.
+
 
 ## Related community projects
 

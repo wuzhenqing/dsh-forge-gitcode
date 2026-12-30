@@ -2,6 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { unifiedDiff } from '../src/provider.js'
 
+test('builds a unified patch from GitCode compare statuses', () => {
+  const patch = unifiedDiff([
+    { filename: 'new.txt', status: 'added', patch: '@@ -0,0 +1 @@\n+hello\n' },
+    { filename: 'old.txt', status: 'removed', patch: '@@ -1 +0,0 @@\n-bye\n' },
+    { filename: 'after.txt', previous_filename: 'before.txt', status: 'renamed', patch: '@@ -1 +1 @@\n-a\n+b\n' },
+  ])
+  assert.match(patch, /diff --git a\/new\.txt b\/new\.txt\nnew file mode 100644\n--- \/dev\/null\n\+\+\+ b\/new\.txt/)
+  assert.match(patch, /diff --git a\/old\.txt b\/old\.txt\ndeleted file mode 100644\n--- a\/old\.txt\n\+\+\+ \/dev\/null/)
+  assert.match(patch, /rename from before\.txt\nrename to after\.txt/)
+})
+
 test('builds a unified patch from GitCode file responses', () => {
   const patch = unifiedDiff([
     {

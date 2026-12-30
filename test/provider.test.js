@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolveConfig } from '../src/config.js'
-import { snapshotOf, changeRequestKey } from '../src/provider.js'
+import { snapshotOf, changeRequestKey, checkStateOf, checksRollupOf, isoFromTimestamp } from '../src/provider.js'
 
 test('fills GitHub-style provider defaults and validates limits', () => {
   const options = resolveConfig()
@@ -12,6 +12,35 @@ test('fills GitHub-style provider defaults and validates limits', () => {
   assert.throws(() => resolveConfig({ maxViewerItems: 101 }), /maxViewerItems/)
   assert.throws(() => resolveConfig({ hosts: [] }), /hosts/)
   assert.equal(resolveConfig({ command: 'gc' }).gitcodeCommand, 'gc')
+})
+
+test('maps GitCode Actions states and timestamps', () => {
+  assert.equal(checkStateOf('COMPLETED'), 'success')
+  assert.equal(checkStateOf('FAILED'), 'failure')
+  assert.equal(checkStateOf('RUNNING'), 'pending')
+  assert.equal(checkStateOf('CANCELED'), 'cancelled')
+  assert.equal(checkStateOf('IGNORED'), 'skipped')
+  assert.equal(checkStateOf('OTHER'), 'neutral')
+  assert.equal(checksRollupOf([]), 'none')
+  assert.equal(checksRollupOf([{ state: 'success' }]), 'success')
+  assert.equal(checksRollupOf([{ state: 'success' }, { state: 'pending' }]), 'pending')
+  assert.equal(checksRollupOf([{ state: 'success' }, { state: 'failure' }]), 'failure')
+  assert.equal(isoFromTimestamp(1797493745000), '2026-12-17T07:49:05.000Z')
+  assert.equal(isoFromTimestamp(1797493745), '2026-12-17T07:49:05.000Z')
+  assert.equal(isoFromTimestamp(0), null)
+})
+
+test('maps check details into the forge snapshot', () => {
+  const repository = { forge: 'gitcode', host: 'gitcode.com', owner: 'o', name: 'r' }
+  const ref = { repository, number: 3 }
+  const snapshot = snapshotOf(ref, { state: 'open', head: { sha: 'a'.repeat(40) } }, {}, 'gitcode.com', {
+    checks: [{ name: 'CI', state: 'success', url: null, workflow: 'CI', startedAt: null, completedAt: null, rerun: null }],
+    checksRollup: 'success',
+    checksTruncated: true,
+  })
+  assert.equal(snapshot.checks.length, 1)
+  assert.equal(snapshot.checksRollup, 'success')
+  assert.equal(snapshot.checksTruncated, true)
 })
 
 test('maps a GitCode pull request snapshot to the forge contract', () => {

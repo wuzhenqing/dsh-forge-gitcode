@@ -1,6 +1,6 @@
 {
   "name": "@wuzhenqing/dsh-forge-gitcode",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "description": "GitCode change request provider for DeepSeek Harness Code Review, backed by the GitCode CLI.",
   "exports": {

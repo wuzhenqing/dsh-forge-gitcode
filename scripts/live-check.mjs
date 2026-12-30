@@ -28,15 +28,31 @@ assert.equal(provider.changeRequestFromUrl('https://github.com/o/r/pull/1'), und
 
 const statuses = await provider.status.fetch([ref], signal)
 const snapshot = statuses.get(changeRequestKey(ref))
-console.log('status', { state: snapshot.state, draft: snapshot.draft, headSha: snapshot.headSha, title: snapshot.title, reviewers: snapshot.reviewers?.length })
+console.log('status', { state: snapshot.state, draft: snapshot.draft, headSha: snapshot.headSha, title: snapshot.title, reviewers: snapshot.reviewers?.length, checks: snapshot.checks?.length, checksRollup: snapshot.checksRollup })
 assert.ok(snapshot && typeof snapshot === 'object' && 'headSha' in snapshot)
 assert.equal(snapshot.url, provider.changeRequestUrl(ref))
 assert.match(snapshot.headSha, /^[0-9a-f]{40}$/)
+assert.ok(Array.isArray(snapshot.checks))
+assert.ok(['none', 'pending', 'success', 'failure'].includes(snapshot.checksRollup))
 
 const diff = await provider.code.diff(ref, snapshot.headSha, signal)
 assert.equal(typeof diff, 'string')
 assert.match(diff, /^diff --git /)
 console.log('diff bytes', diff.length, 'files', (diff.match(/^diff --git /gm) ?? []).length)
+
+const history = await provider.code.history.commits(ref, signal)
+assert.ok(history && typeof history === 'object' && Array.isArray(history.commits))
+assert.equal(history.headSha, snapshot.headSha)
+console.log('history', { commits: history.commits.length, truncated: history.truncated, first: history.commits[0]?.sha, last: history.commits.at(-1)?.sha })
+if (snapshot.baseSha) {
+  const compare = await provider.code.history.compare(ref, snapshot.baseSha, snapshot.headSha, signal)
+  assert.equal(typeof compare, 'string')
+  assert.match(compare, /^diff --git /)
+  console.log('compare bytes', compare.length)
+  const mergeBase = await provider.code.mergeBase(ref, snapshot.baseSha, snapshot.headSha, signal)
+  assert.equal(typeof mergeBase, 'string')
+  console.log('mergeBase', mergeBase)
+}
 
 const readme = await provider.code.fileText(ref, snapshot.headSha, 'README.md', signal)
 assert.equal(typeof readme, 'string')
@@ -45,6 +61,8 @@ console.log('README chars', readme.length, 'url', provider.code.fileUrl(ref, sna
 
 const description = await provider.discussion.readDescription(ref, signal)
 assert.equal(typeof description.body, 'string')
+assert.ok(Array.isArray(description.labels))
+assert.ok(description.labels.every(label => typeof label.name === 'string' && (label.color === null || typeof label.color === 'string')))
 console.log('description', { labels: description.labels.length, bodyChars: description.body.length })
 
 const activity = await provider.discussion.readActivity(ref, signal)

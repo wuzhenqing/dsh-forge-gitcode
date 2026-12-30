@@ -141,12 +141,53 @@ function stateChangesOf(pr, state) {
 }
 
 /**
+ * Convert a GitCode timestamp (milliseconds or seconds) to ISO-8601.
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+export function isoFromTimestamp(value) {
+  const number = typeof value === 'string' ? Number(value) : value
+  if (typeof number !== 'number' || !Number.isFinite(number) || number <= 0) return null
+  const milliseconds = number >= 1_000_000_000_000 ? number : number * 1000
+  const date = new Date(milliseconds)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+/**
+ * Map a GitCode Actions run status to the forge check vocabulary.
+ * @param {unknown} status
+ * @returns {'pending' | 'success' | 'failure' | 'neutral' | 'skipped' | 'cancelled'}
+ */
+export function checkStateOf(status) {
+  const value = String(status ?? '').toUpperCase()
+  if (value === 'COMPLETED' || value === 'SUCCESS' || value === 'SUCCESSFUL') return 'success'
+  if (value === 'FAILED' || value === 'FAILURE' || value === 'ERROR') return 'failure'
+  if (['RUNNING', 'IN_PROGRESS', 'QUEUED', 'WAITING', 'PENDING', 'PAUSED', 'SUSPEND'].includes(value)) return 'pending'
+  if (value === 'CANCELED' || value === 'CANCELLED') return 'cancelled'
+  if (value === 'IGNORED' || value === 'SKIPPED') return 'skipped'
+  return 'neutral'
+}
+
+/**
+ * Combine GitCode workflow-run states into the checks rollup the forge contract expects.
+ * @param {readonly { state: string }[]} checks
+ * @returns {'none' | 'pending' | 'success' | 'failure'}
+ */
+export function checksRollupOf(checks) {
+  if (checks.length === 0) return 'none'
+  if (checks.some(check => check.state === 'failure' || check.state === 'cancelled')) return 'failure'
+  if (checks.some(check => check.state === 'pending')) return 'pending'
+  if (checks.some(check => check.state === 'success')) return 'success'
+  return 'none'
+}
+
+/**
  * Build a provider-neutral snapshot from a GitCode pull request.
  * @param {{ repository: any, number: number }} ref
  * @param {Record<string, any>} pr
  * @param {unknown} reviewStates
  * @param {string} host
- * @param {{ unresolvedThreads?: number, threadsTruncated?: boolean, closingIssues?: readonly any[], closingIssuesTruncated?: boolean }} [details]
+ * @param {{ unresolvedThreads?: number, threadsTruncated?: boolean, closingIssues?: readonly any[], closingIssuesTruncated?: boolean, checks?: readonly any[], checksRollup?: string, checksTruncated?: boolean }} [details]
  */
 export function snapshotOf(ref, pr, reviewStates, host, details = {}) {
   const state = normalizeState(pr)
@@ -179,9 +220,9 @@ export function snapshotOf(ref, pr, reviewStates, host, details = {}) {
     reviewers,
     reviewersTruncated: false,
     canRequestReviews: false,
-    checks: [],
-    checksRollup: 'none',
-    checksTruncated: false,
+    checks: Array.isArray(details.checks) ? details.checks : [],
+    checksRollup: typeof details.checksRollup === 'string' ? details.checksRollup : 'none',
+    checksTruncated: details.checksTruncated === true,
     canRerunChecks: false,
     unresolvedThreads: Number.isSafeInteger(details.unresolvedThreads) ? details.unresolvedThreads : 0,
     threadsTruncated: details.threadsTruncated === true,
@@ -203,18 +244,24 @@ export function unifiedDiff(files) {
   let output = ''
   for (const file of files) {
     if (!isObject(file)) continue
-    const oldPath = typeof file.old_path === 'string' && file.old_path.length > 0 ? file.old_path : file.filename
+    const status = typeof file.status === 'string' ? file.status.toLowerCase() : ''
+    const isNew = file.new_file === true || status === 'added'
+    const isDeleted = file.deleted_file === true || status === 'removed' || status === 'deleted'
+    const isRenamed = file.renamed_file === true || status === 'renamed'
+    const oldPath = typeof file.old_path === 'string' && file.old_path.length > 0 ? file.old_path
+      : (typeof file.previous_filename === 'string' && file.previous_filename.length > 0 ? file.previous_filename
+        : (isNew ? '' : file.filename))
     const newPath = typeof file.new_path === 'string' && file.new_path.length > 0 ? file.new_path : file.filename
     if (typeof oldPath !== 'string' || typeof newPath !== 'string') continue
     if (oldPath.length === 0 && newPath.length === 0) continue
     const from = oldPath.length > 0 ? oldPath : newPath
     const to = newPath.length > 0 ? newPath : oldPath
     output += `diff --git a/${from} b/${to}\n`
-    if (file.new_file === true) output += `new file mode ${file.b_mode || '100644'}\n`
-    if (file.deleted_file === true) output += `deleted file mode ${file.a_mode || '100644'}\n`
-    if (file.renamed_file === true) output += `rename from ${from}\nrename to ${to}\n`
-    if (file.new_file === true) output += `--- /dev/null\n+++ b/${to}\n`
-    else if (file.deleted_file === true) output += `--- a/${from}\n+++ /dev/null\n`
+    if (isNew) output += `new file mode ${file.b_mode || '100644'}\n`
+    if (isDeleted) output += `deleted file mode ${file.a_mode || '100644'}\n`
+    if (isRenamed) output += `rename from ${from}\nrename to ${to}\n`
+    if (isNew) output += `--- /dev/null\n+++ b/${to}\n`
+    else if (isDeleted) output += `--- a/${from}\n+++ /dev/null\n`
     else output += `--- a/${from}\n+++ b/${to}\n`
     const patch = typeof file.patch === 'string' ? file.patch : (isObject(file.patch) && typeof file.patch.diff === 'string' ? file.patch.diff : '')
     if (file.too_large === true || patch.length === 0) {
@@ -293,6 +340,11 @@ export class GitCodeProvider {
       diff: (ref, headSha, signal, base) => provider.diff(ref, headSha, signal, base),
       fileText: (ref, commit, path, signal) => provider.fileText(ref, commit, path, signal),
       fileUrl: (ref, commit, path) => provider.fileUrl(ref, commit, path),
+      mergeBase: (ref, base, head, signal) => provider.mergeBase(ref, base, head, signal),
+      history: {
+        commits: (ref, signal) => provider.readHistoryCommits(ref, signal),
+        compare: (ref, base, head, signal) => provider.compareCommits(ref, base, head, signal),
+      },
     }
     this.review = {
       read: (ref, headSha, signal) => provider.readReview(ref, headSha, signal),
@@ -362,8 +414,11 @@ export class GitCodeProvider {
             results.set(key, view.failure)
             continue
           }
+          const headSha = isObject(view.body) && isObject(view.body.head) && typeof view.body.head.sha === 'string' ? view.body.head.sha : ''
+          const checks = headSha.length === 0 ? { checks: [], checksRollup: 'none', checksTruncated: true }
+            : await this.readActionsChecks(ref, headSha, signal)
           results.set(key, snapshotOf(ref, view.body, reviews.ok ? reviews.body : undefined, ref.repository.host, {
-            ...threads, ...issues,
+            ...threads, ...issues, ...checks,
           }))
         } catch (error) {
           if (signal?.aborted) throw signal.reason
@@ -415,6 +470,62 @@ export class GitCodeProvider {
       if (signal?.aborted) throw signal.reason
       return { closingIssues: [], closingIssuesTruncated: true }
     }
+  }
+
+  async listWorkflowRuns(ref, signal) {
+    const failure = this.client.hostFailure(ref.repository.host)
+    if (failure !== undefined) return { ok: false, failure }
+    const checked = checkedRef(ref)
+    const runs = []
+    let total = 0
+    let truncated = false
+    for (let page = 1; page <= 5; page += 1) {
+      const path = `/api/v8/repos/${encodeURIComponent(checked.owner)}/${encodeURIComponent(checked.name)}/actions/runs?pull_request_id=${ref.number}&per_page=100&page=${page}`
+      const result = await this.client.restJson(ref.repository.host, path, signal)
+      if (!result.ok) return { ok: false, failure: result.failure }
+      if (!isObject(result.body) || !Array.isArray(result.body.workflow_runs)) {
+        return { ok: false, failure: { code: 'unavailable', message: 'forge-gitcode: unexpected GitCode Actions response' } }
+      }
+      const pageRuns = result.body.workflow_runs
+      runs.push(...pageRuns)
+      const announced = Number(result.body.total_count)
+      total = Number.isFinite(announced) && announced >= 0 ? announced : runs.length
+      if (pageRuns.length < 100 || runs.length >= total) break
+      if (page === 5) truncated = true
+    }
+    if (runs.length < total) truncated = true
+    return { ok: true, runs, total, truncated }
+  }
+
+  async readActionsChecks(ref, headSha, signal) {
+    const list = await this.listWorkflowRuns(ref, signal)
+    if (!list.ok) return { checks: [], checksRollup: 'none', checksTruncated: true }
+    const matching = list.runs.filter(run => isObject(run) && run.head_sha === headSha)
+    const workflowCounts = new Map()
+    for (const run of matching) {
+      const workflow = typeof run.workflow_name === 'string' && run.workflow_name.length > 0
+        ? run.workflow_name : (typeof run.workflow_id === 'string' && run.workflow_id.length > 0 ? run.workflow_id : 'GitCode Actions')
+      workflowCounts.set(workflow, (workflowCounts.get(workflow) ?? 0) + 1)
+    }
+    const checks = matching.map((run) => {
+      const workflow = typeof run.workflow_name === 'string' && run.workflow_name.length > 0
+        ? run.workflow_name : (typeof run.workflow_id === 'string' && run.workflow_id.length > 0 ? run.workflow_id : 'GitCode Actions')
+      const runNumber = Number(run.run_number)
+      const name = (workflowCounts.get(workflow) ?? 0) > 1 && Number.isSafeInteger(runNumber)
+        ? `${workflow} #${runNumber}` : workflow
+      return {
+        name,
+        state: checkStateOf(run.status),
+        url: null,
+        workflow: typeof run.workflow_name === 'string' ? run.workflow_name : null,
+        startedAt: isoFromTimestamp(run.start_time),
+        completedAt: isoFromTimestamp(run.end_time),
+        rerun: null,
+      }
+    })
+    const checksTruncated = list.truncated || checks.length > 100
+    const visible = checksTruncated && checks.length > 100 ? checks.slice(0, 100) : checks
+    return { checks: visible, checksRollup: checksRollupOf(visible), checksTruncated }
   }
 
   async fetchBriefs(refs, signal) {
@@ -521,6 +632,75 @@ export class GitCodeProvider {
     if (!files.ok) return files.failure
     if (!Array.isArray(files.body)) return { code: 'unavailable', message: 'forge-gitcode: unexpected GitCode diff response' }
     return unifiedDiff(files.body)
+  }
+
+  async compareBody(ref, base, head, signal) {
+    const failure = this.client.hostFailure(ref.repository.host)
+    if (failure !== undefined) return { ok: false, failure }
+    checkedRef(ref)
+    if (typeof base !== 'string' || base.length === 0 || typeof head !== 'string' || head.length === 0) {
+      return { ok: false, failure: { code: 'unavailable', message: 'forge-gitcode: compare needs base and head commits' } }
+    }
+    const result = await this.client.restJson(ref.repository.host,
+      `${apiRepoPath(ref.repository)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, signal)
+    if (!result.ok) return result
+    if (!isObject(result.body) || !Array.isArray(result.body.files)) {
+      return { ok: false, failure: { code: 'unavailable', message: 'forge-gitcode: unexpected GitCode compare response' } }
+    }
+    if (result.body.truncated === true) {
+      return { ok: false, failure: { code: 'too-large', message: 'forge-gitcode: GitCode returned a truncated comparison' } }
+    }
+    return result
+  }
+
+  async readHistoryCommits(ref, signal) {
+    const view = await this.readPull(ref, signal)
+    if (!view.ok) return view.failure
+    const pr = view.body
+    if (!isObject(pr) || !isObject(pr.head) || typeof pr.head.sha !== 'string') {
+      return { code: 'unavailable', message: 'forge-gitcode: GitCode returned no head commit for the pull request' }
+    }
+    const listed = await this.listCommits(ref, signal)
+    if (!listed.ok) return listed.failure
+    const commits = []
+    for (const commit of listed.commits) {
+      if (!isObject(commit) || typeof commit.sha !== 'string' || commit.sha.length === 0) continue
+      const info = isObject(commit.commit) ? commit.commit : null
+      const author = info !== null && isObject(info.author) ? info.author : null
+      const message = typeof commit.message === 'string' && commit.message.length > 0 ? commit.message
+        : (info !== null && typeof info.message === 'string' ? info.message : '')
+      const parents = isObject(commit.parents)
+        ? (Array.isArray(commit.parents.shas) ? commit.parents.shas : (typeof commit.parents.sha === 'string' ? [commit.parents.sha] : []))
+        : (Array.isArray(commit.parents) ? commit.parents.map(parent => isObject(parent) ? parent.sha : parent).filter(parent => typeof parent === 'string') : [])
+      const authorName = author !== null && typeof author.name === 'string' ? author.name
+        : (isObject(commit.author) && typeof commit.author.login === 'string' ? commit.author.login : null)
+      const authoredAt = author !== null && typeof author.date === 'string' && author.date.length > 0 ? author.date
+        : (isObject(commit.committer) && typeof commit.committer.date === 'string' ? commit.committer.date : new Date(0).toISOString())
+      commits.push({
+        sha: commit.sha,
+        parent: typeof parents[0] === 'string' ? parents[0] : null,
+        title: firstLine(message),
+        author: authorName,
+        authoredAt,
+      })
+    }
+    commits.sort((left, right) => (Date.parse(left.authoredAt) || 0) - (Date.parse(right.authoredAt) || 0))
+    return { headSha: pr.head.sha, commits, truncated: listed.truncated }
+  }
+
+  async compareCommits(ref, base, head, signal) {
+    const compared = await this.compareBody(ref, base, head, signal)
+    if (!compared.ok) return compared.failure
+    return unifiedDiff(compared.body.files)
+  }
+
+  async mergeBase(ref, base, head, signal) {
+    const compared = await this.compareBody(ref, base, head, signal)
+    if (!compared.ok) return compared.failure
+    const mergeBase = compared.body.merge_base_commit
+    const sha = isObject(mergeBase) ? mergeBase.sha : (typeof mergeBase === 'string' ? mergeBase : null)
+    return typeof sha === 'string' && sha.length > 0 ? sha
+      : { code: 'unavailable', message: 'forge-gitcode: GitCode returned no merge base commit' }
   }
 
   async fileText(ref, commit, path, signal) {
