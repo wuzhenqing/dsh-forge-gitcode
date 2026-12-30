@@ -3,7 +3,7 @@
 This repository contains a community plugin for DeepSeek Harness (DSH) that adds GitCode pull requests to the Code Review page. It follows the same forge-provider contract and UI entry points as the built-in GitHub provider, and uses the local GitCode CLI (`gitcode`, also available as `gc`) for authentication and API access.
 
 > [!NOTE]
-> This is a community plugin and is not part of the official DeepSeek Harness repository. The package is named `@local/dsh-forge-gitcode` so it can be installed directly from a checkout.
+> This is a community plugin and is not part of the official DeepSeek Harness repository. It is published on npm as `@wuzhenqing/dsh-forge-gitcode`.
 
 ## Requirements
 
@@ -28,15 +28,16 @@ This repository contains a community plugin for DeepSeek Harness (DSH) that adds
 
 ## Installation
 
-Clone the repository and add the directory through **Plugins → Add plugin**:
+Install the published package through the DSH plugin CLI:
+
+```bash
+dsh plugin --profile <profile> add @wuzhenqing/dsh-forge-gitcode
+```
+
+You can also add `@wuzhenqing/dsh-forge-gitcode` through **Plugins → Add plugin**, then enable **GitCode change requests**. For development, clone the repository and add the checkout directory through the same dialog:
 
 ```bash
 git clone https://github.com/wuzhenqing/dsh-forge-gitcode.git
-```
-
-Select the cloned `dsh-forge-gitcode` directory, then enable **GitCode change requests**. You can also add the checkout from the command line using the DSH plugin CLI for your profile:
-
-```bash
 dsh plugin --profile <profile> add /absolute/path/to/dsh-forge-gitcode
 ```
 
@@ -52,7 +53,7 @@ The defaults work without additional configuration. To change the CLI executable
 
 ```yaml
 - id: forge-gitcode
-  name: '@local/dsh-forge-gitcode'
+  name: '@wuzhenqing/dsh-forge-gitcode'
   config:
     gitcodeCommand: gitcode
     hosts: [gitcode.com]

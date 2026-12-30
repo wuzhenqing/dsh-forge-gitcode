@@ -1,7 +1,6 @@
 {
-  "name": "@local/dsh-forge-gitcode",
+  "name": "@wuzhenqing/dsh-forge-gitcode",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
   "description": "GitCode change request provider for DeepSeek Harness Code Review, backed by the GitCode CLI.",
   "exports": {
@@ -43,5 +42,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wuzhenqing/dsh-forge-gitcode.git"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
