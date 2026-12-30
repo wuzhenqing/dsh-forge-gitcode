@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitCode 变更请求",
+    "description": "通过 GitCode CLI 将 GitCode 的 PR 接入代码评审：支持在 GitCode 中打开、PR 状态卡片、差异、文件、描述、评论和评审。需要先安装 gitcode（或 gc）命令行工具，并执行 gitcode auth login 登录。"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "name": "@local/dsh-forge-gitcode",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GitCode change request provider for DeepSeek Harness Code Review, backed by the GitCode CLI.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.4.1-alpha.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "author": "wuzhenqing",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "gitcode",
+    "code-review",
+    "forge-provider"
+  ],
+  "homepage": "https://github.com/wuzhenqing/dsh-forge-gitcode#readme",
+  "bugs": {
+    "url": "https://github.com/wuzhenqing/dsh-forge-gitcode/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wuzhenqing/dsh-forge-gitcode.git"
+  }
+}

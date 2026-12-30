@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitCode change requests",
+    "description": "Adds GitCode pull requests to Code Review through the GitCode CLI: Open on GitCode, pull-request status cards, diffs, files, descriptions, comments and reviews. Requires gitcode (or gc) to be installed and signed in with gitcode auth login."
+  }
+}
