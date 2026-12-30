@@ -68,6 +68,10 @@ The defaults work without additional configuration. To change the CLI executable
 
 Sign in to each custom host first with `gitcode auth login --hostname <host>`. Reload or recompose the profile after changing this configuration.
 
+## Verification
+
+The `0.1.0` UI verification was performed against the installed npm package in DeepSeek Harness Desktop. It covered the Plugins page, the Code Review lists, a GitCode pull request summary, its linked issue, and its diff. The complete results and screenshots are recorded in [docs/VERIFICATION.md](https://github.com/wuzhenqing/dsh-forge-gitcode/blob/main/docs/VERIFICATION.md).
+
 ## Known limitations
 
 > [!WARNING]
